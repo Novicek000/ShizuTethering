@@ -103,16 +103,33 @@ def tap(pattern, seconds=30):
 
 
 def service_state():
-    """Text of the ongoing notification, or None when the service is not running."""
-    services = shell(f"dumpsys activity services {PKG}/.tether.TetherService")
-    if "isForeground=true" not in services:
+    """The state the running service reports, or None when it is not running."""
+    if "isForeground=true" not in shell(f"dumpsys activity services {PKG}/.tether.TetherService"):
         return None
-    dump = shell("dumpsys notification --noredact")
-    for record in dump.split("NotificationRecord(")[1:]:
-        if f"pkg={PKG}" in record and "id=1 " in record:
-            match = re.search(r"android\.text=\w+ \((.*?)\)", record)
-            return match.group(1) if match else ""
-    return ""
+    match = re.search(r"state=(.+)", shell(f"dumpsys activity service {PKG}/.tether.TetherService"))
+    return match.group(1).strip() if match else ""
+
+
+def status_notification():
+    """Whether the notification of the running service is posted."""
+    records = shell("dumpsys notification --noredact").split("NotificationRecord(")[1:]
+    return any(f"pkg={PKG}" in record and "id=1 " in record for record in records)
+
+
+def tile_dump():
+    """What SystemUI shows on the tile. The screen itself cannot be read while it counts down."""
+    dump = shell("dumpsys activity service com.android.systemui/.SystemUIService", check=False)
+    return [line.strip() for line in dump.splitlines()
+            if "label=USB tethering" in line and "secondaryLabel=" in line]
+
+
+def tile_time():
+    """Seconds left according to the tile, which shows nothing but the time."""
+    for line in tile_dump():
+        match = re.search(r"secondaryLabel=(\d+):(\d\d),", line)
+        if match:
+            return int(match.group(1)) * 60 + int(match.group(2))
+    return None
 
 
 def usb(connected, tethering=False):
@@ -250,9 +267,12 @@ def test_tile(app, shizuku):
     click_tile()
     allow_shizuku()
     wait_for("tile waits for the cable", lambda: service_state() == "Waiting for cable", 60)
+    wait_for("no notification about the running service", lambda: not status_notification())
     shell("cmd statusbar expand-settings")
-    time.sleep(2)
+    first = wait_for("the tile shows the time left", tile_time, 60)
     screenshot("tile-waiting")
+    expect(0 < first <= 600, f"it is within the limit ({first} s)")
+    wait_for("it counts down", lambda: (tile_time() or first) < first)
     shell("cmd statusbar collapse")
 
     step("Survives being killed")
@@ -287,6 +307,7 @@ def test_tile(app, shizuku):
     wait_for("waiting", lambda: service_state() == "Waiting for cable")
     usb(connected=True, tethering=True)
     wait_for("on again", lambda: service_state() == "On")
+    expect(not status_notification(), "still no notification about the running service")
 
     step("A tap turns tethering off")
     adb("logcat", "-c")
@@ -343,6 +364,7 @@ def diagnose():
             print(f"   [{node.get('package')}] {words}")
     print("-- focus:", shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", check=False))
     print("-- service:", service_state())
+    print("-- tile:", *tile_dump(), sep="\n")
     print("-- network:", network_problem() or "fine")
     print(shell("ping -c 1 -W 2 api.github.com 2>&1 | head -1", check=False))
     print(shell("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo' | cut -c1-300",

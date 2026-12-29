@@ -4,6 +4,7 @@ import io.github.novicek000.shizutethering.tether.TetherEffect
 import io.github.novicek000.shizutethering.tether.TetherMachine
 import io.github.novicek000.shizutethering.tether.TetherState
 import io.github.novicek000.shizutethering.tether.UsbStatus
+import io.github.novicek000.shizutethering.tether.formatTimeLeft
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -52,6 +53,16 @@ class TetherMachineTest {
         machine.onTick(now = limit, limitMs = limit)
         assertEquals(TetherState.Off, machine.state)
         assertEquals(listOf(TetherEffect.STOP), effects)
+    }
+
+    @Test
+    fun `counts the remaining time down to zero`() {
+        val waiting = TetherState.Waiting(since = 1_000)
+        assertEquals("10:00", formatTimeLeft(waiting.timeLeft(now = 1_000, limitMs = limit)))
+        assertEquals("9:59", formatTimeLeft(waiting.timeLeft(now = 2_000, limitMs = limit)))
+        assertEquals("0:01", formatTimeLeft(waiting.timeLeft(now = limit + 999, limitMs = limit)))
+        assertEquals("0:00", formatTimeLeft(waiting.timeLeft(now = limit + 1_000, limitMs = limit)))
+        assertEquals("0:00", formatTimeLeft(waiting.timeLeft(now = limit * 2, limitMs = limit)))
     }
 
     @Test

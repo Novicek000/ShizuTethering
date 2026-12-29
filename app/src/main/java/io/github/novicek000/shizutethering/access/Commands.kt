@@ -57,11 +57,15 @@ data class TetherResult(val code: Int, val detail: String) {
 }
 
 internal object Commands {
-    fun tether(apkPath: String, enable: Boolean): String {
-        val action = if (enable) "start" else "stop"
-        return "CLASSPATH=${quote(apkPath)} /system/bin/app_process /system/bin " +
-            "${PrivilegedMain::class.java.name} $action"
-    }
+    fun tether(apkPath: String, enable: Boolean) =
+        privileged(apkPath, if (enable) "start" else "stop")
+
+    fun blockChannel(apkPath: String, packageName: String, uid: Int, id: String, name: String) =
+        privileged(apkPath, "block-channel $packageName $uid $id ${quote(name)}")
+
+    private fun privileged(apkPath: String, arguments: String) =
+        "CLASSPATH=${quote(apkPath)} /system/bin/app_process /system/bin " +
+            "${PrivilegedMain::class.java.name} $arguments"
 
     /** The APK arrives on stdin, so neither shell nor root has to read this app's files. */
     fun install(sizeBytes: Long, userId: Int = Process.myUid() / 100_000) =

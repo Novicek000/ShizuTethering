@@ -1,6 +1,7 @@
 package io.github.novicek000.shizutethering.access
 
 import android.content.Context
+import android.util.Log
 import io.github.novicek000.shizutethering.AccessMode
 import io.github.novicek000.shizutethering.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +86,14 @@ class Access(private val context: Context, private val settings: SettingsStore) 
         return result
     }
 
+    /** Switches one of this app's own notification channels off. */
+    suspend fun blockChannel(id: String, name: String) {
+        val info = context.applicationInfo
+        val command = Commands.blockChannel(info.sourceDir, info.packageName, info.uid, id, name)
+        val result = shell()?.exec(command, null, BLOCK_TIMEOUT_MS) ?: return
+        if (!result.success) Log.w("ShizuTethering", "Hiding the notification failed: ${result.output}")
+    }
+
     /** Root was allowed once, but the command never ran: the user may have taken it back. */
     private suspend fun forgetRootIfRevoked() {
         settings.setRootGranted(RootShell.requestAccess())
@@ -110,5 +119,6 @@ class Access(private val context: Context, private val settings: SettingsStore) 
     private companion object {
         const val SHIZUKU_WAIT_MS = 3_000L
         const val TETHER_TIMEOUT_MS = 25_000L
+        const val BLOCK_TIMEOUT_MS = 10_000L
     }
 }
