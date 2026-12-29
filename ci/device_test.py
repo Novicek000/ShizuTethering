@@ -21,11 +21,12 @@ NO_HARDWARE = {2, 3, 4, 5}
 
 
 # Switching the USB function restarts adbd, so the connection drops now and then.
-DISCONNECTED = re.compile(r"error: (closed|device offline|no devices|device '.*' not found|protocol fault)")
+DISCONNECTED = re.compile(
+    r"(?m)^(error|adb): .*(closed|offline|no devices|not found|protocol fault|unable to connect)")
 
 
 def adb(*args, check=True):
-    for _ in range(5):
+    for _ in range(15):
         done = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=180)
         if done.returncode == 0 or not DISCONNECTED.search(done.stderr):
             break
@@ -209,9 +210,11 @@ def test_tile(app, shizuku):
     shell("cmd statusbar collapse")
 
     step("Survives being killed")
-    shell(f"kill -9 $(pidof {PKG})")
-    wait_for("it was killed", lambda: service_state() is None, 10)
-    wait_for("it waits again", lambda: service_state() == "Waiting for cable", 60)
+    old = shell(f"pidof {PKG}").strip()
+    shell(f"kill -9 {old}")
+    wait_for("Android starts it again",
+             lambda: shell(f"pidof {PKG}", check=False).strip() not in ("", old), 60)
+    wait_for("it still waits", lambda: service_state() == "Waiting for cable")
 
     step("A second tap turns it off")
     click_tile()
@@ -309,7 +312,10 @@ def main():
         print("PASSED")
     except Exception:
         screenshot("failure")
-        diagnose()
+        try:
+            diagnose()
+        except Exception as error:
+            print(f"diagnosing failed too: {error}")
         raise
     finally:
         OUT.mkdir(exist_ok=True)
