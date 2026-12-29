@@ -20,8 +20,17 @@ OUT = pathlib.Path("device-test")
 NO_HARDWARE = {2, 3, 4, 5}
 
 
-def adb(*args, check=True, stdin=None):
-    done = subprocess.run(["adb", *args], stdin=stdin, capture_output=True, text=True, timeout=180)
+# Switching the USB function restarts adbd, so the connection drops now and then.
+DISCONNECTED = re.compile(r"error: (closed|device offline|no devices|device '.*' not found|protocol fault)")
+
+
+def adb(*args, check=True):
+    for _ in range(5):
+        done = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=180)
+        if done.returncode == 0 or not DISCONNECTED.search(done.stderr):
+            break
+        time.sleep(2)
+        subprocess.run(["adb", "wait-for-device"], timeout=60)
     if check and done.returncode:
         raise AssertionError(f"adb {' '.join(args)}\n{done.stdout}{done.stderr}")
     return done.stdout + done.stderr
@@ -134,14 +143,15 @@ def prepare():
 
 
 def privileged(user, action):
+    """Runs detached, because the command itself may cut the adb connection."""
     path = shell(f"pm path {PKG}").split("package:")[1].strip()
-    output = shell(
-        f"su {user} sh -c \"CLASSPATH={path} /system/bin/app_process /system/bin {MAIN} {action}\"",
-        check=False)
-    print(output)
-    codes = re.findall(r"RESULT (-?\d+)", output)
-    expect(codes, f"{action} as {user} answers")
-    return int(codes[-1])
+    log = f"/data/local/tmp/{action}-{user}.txt"
+    shell(f"rm -f {log}; CLASSPATH={path} setsid su {user} /system/bin/app_process /system/bin "
+          f"{MAIN} {action} > {log} 2>&1 < /dev/null &")
+    output = wait_for(f"{action} as {user} answers", lambda: re.search(
+        r"(?s).*RESULT (-?\d+)", shell(f"cat {log}", check=False)))
+    print(output.group(0))
+    return int(output.group(1))
 
 
 def test_tile(app, shizuku):
