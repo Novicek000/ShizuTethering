@@ -5,7 +5,6 @@
 
     <string name="tile_off">Off</string>
     <string name="tile_waiting">Waiting for cable</string>
-    <string name="tile_time_left">%1$s left</string>
     <string name="tile_no_limit">No time limit</string>
     <string name="tile_starting">Turning on…</string>
     <string name="tile_on">On</string>

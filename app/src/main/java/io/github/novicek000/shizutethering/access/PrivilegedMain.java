@@ -8,6 +8,7 @@ import android.content.ContextWrapper;
 import android.os.IBinder;
 
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -77,12 +78,13 @@ public final class PrivilegedMain {
             throws ReflectiveOperationException {
         NotificationChannel channel =
                 new NotificationChannel(id, name, NotificationManager.IMPORTANCE_NONE);
-        try {
-            // Older Android overrules a channel that was off before its first foreground service.
-            NotificationChannel.class.getMethod("setFgServiceShown", boolean.class)
-                    .invoke(channel, true);
-        } catch (NoSuchMethodException e) {
-            // Newer Android has no such rule.
+        // Android overrules a channel that was off before it carried a foreground service.
+        // The mark that it did carry one was renamed in a later version.
+        for (Method method : NotificationChannel.class.getMethods()) {
+            if (method.getName().equals("setFgServiceShown")
+                    || method.getName().equals("setUserVisibleTaskShown")) {
+                method.invoke(channel, true);
+            }
         }
         Object manager = Class.forName("android.app.INotificationManager$Stub")
                 .getMethod("asInterface", IBinder.class)

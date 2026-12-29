@@ -116,14 +116,20 @@ def status_notification():
     return any(f"pkg={PKG}" in record and "id=1 " in record for record in records)
 
 
+def tile_dump():
+    """What SystemUI shows on the tile. The screen itself cannot be read while it counts down."""
+    dump = shell("dumpsys activity service com.android.systemui/.SystemUIService", check=False)
+    return [line.strip() for line in dump.splitlines()
+            if "label=USB tethering" in line and "secondaryLabel=" in line]
+
+
 def tile_time():
-    """Seconds left according to the tile in the open panel."""
-    node = find(r"\d+:\d\d left")
-    if node is None:
-        return None
-    text = " ".join((node.get("text") or "", node.get("content-desc") or ""))
-    minutes, seconds = re.search(r"(\d+):(\d\d) left", text).groups()
-    return int(minutes) * 60 + int(seconds)
+    """Seconds left according to the tile, which shows nothing but the time."""
+    for line in tile_dump():
+        match = re.search(r"secondaryLabel=(\d+):(\d\d),", line)
+        if match:
+            return int(match.group(1)) * 60 + int(match.group(2))
+    return None
 
 
 def usb(connected, tethering=False):
@@ -358,6 +364,7 @@ def diagnose():
             print(f"   [{node.get('package')}] {words}")
     print("-- focus:", shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", check=False))
     print("-- service:", service_state())
+    print("-- tile:", *tile_dump(), sep="\n")
     print("-- network:", network_problem() or "fine")
     print(shell("ping -c 1 -W 2 api.github.com 2>&1 | head -1", check=False))
     print(shell("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo' | cut -c1-300",

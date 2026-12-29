@@ -4,7 +4,6 @@
 
     <string name="tile_off">Wyłączony</string>
     <string name="tile_waiting">Czeka na kabel</string>
-    <string name="tile_time_left">Zostało %1$s</string>
     <string name="tile_no_limit">Bez limitu</string>
     <string name="tile_starting">Włączanie…</string>
     <string name="tile_on">Włączony</string>

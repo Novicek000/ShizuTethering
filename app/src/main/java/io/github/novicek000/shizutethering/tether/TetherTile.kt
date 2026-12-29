@@ -83,8 +83,7 @@ class TetherTile : TileService() {
     private fun subtitle(state: TetherState): String {
         if (state !is TetherState.Waiting) return getString(state.label)
         val limit = app.settings.value.waitLimitMs ?: return getString(R.string.tile_no_limit)
-        val left = state.timeLeft(SystemClock.elapsedRealtime(), limit)
-        return getString(R.string.tile_time_left, formatTimeLeft(left))
+        return formatTimeLeft(state.timeLeft(SystemClock.elapsedRealtime(), limit))
     }
 
     /** Asks for access there, then switches tethering on. */
