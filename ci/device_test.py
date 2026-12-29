@@ -199,6 +199,9 @@ def prepare():
     adb("wait-for-device")
     wait_for("booted", lambda: shell("getprop sys.boot_completed").strip() == "1", 120)
     shell("settings put global window_animation_scale 0")
+    # A slow emulator's launcher may "not respond" and cover the screen. Problems of this app
+    # are found in the log instead, see main().
+    shell("settings put global hide_error_dialogs 1")
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 
 
@@ -373,6 +376,8 @@ def main():
         crashes = [line for line in log.splitlines() if "FATAL EXCEPTION" in line or f"Process: {PKG}" in line]
         if any(PKG in line for line in crashes):
             sys.exit("The app crashed, see logcat.txt")
+        if f"ANR in {PKG}" in log:
+            sys.exit("The app stopped responding, see logcat.txt")
 
 
 if __name__ == "__main__":
