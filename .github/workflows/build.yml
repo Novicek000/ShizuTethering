@@ -78,6 +78,11 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
+          # The action's defaults, plus public DNS: the runner's own sometimes answers
+          # 127.0.0.2 for api.github.com, which leads nowhere inside the emulator.
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+            -dns-server 8.8.8.8,1.1.1.1
           script: python3 ci/device_test.py tile app-release.apk shizuku.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -189,6 +194,11 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
+          # The action's defaults, plus public DNS: the runner's own sometimes answers
+          # 127.0.0.2 for api.github.com, which leads nowhere inside the emulator.
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+            -dns-server 8.8.8.8,1.1.1.1
           script: python3 ci/device_test.py update old.apk shizuku.apk ${{ needs.release.outputs.version }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

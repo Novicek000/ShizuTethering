@@ -341,6 +341,7 @@ def diagnose():
     print("-- focus:", shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", check=False))
     print("-- service:", service_state())
     print("-- network:", network_problem() or "fine")
+    print(shell("ping -c 1 -W 2 api.github.com 2>&1 | head -1", check=False))
     print(shell("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo' | cut -c1-300",
                 check=False))
     print("-- log:")
