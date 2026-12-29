@@ -15,6 +15,7 @@
     <string name="tether_failed_title">Błąd USB tetheringu</string>
     <string name="error_no_access">Brak dostępu do roota i Shizuku. Otwórz ustawienia i nadaj dostęp.</string>
     <string name="error_start">System odmówił włączenia tetheringu (kod %1$d).</string>
+    <string name="error_stop_no_access">Nie udało się wyłączyć tetheringu, bo Shizuku nie działa. Odłącz kabel albo uruchom Shizuku ponownie.</string>
     <string name="error_stop">Nie udało się wyłączyć tetheringu.</string>
 
     <string name="hero_root">Root działa</string>

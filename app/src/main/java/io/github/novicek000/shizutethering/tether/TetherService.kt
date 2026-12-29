@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Lives while the tile is on: follows the cable, keeps the time limit, starts and stops tethering. */
 class TetherService : Service() {
@@ -43,6 +44,7 @@ class TetherService : Service() {
     /** Keeps privileged calls in the order the user asked for them. */
     private val commands = Mutex()
     private var settling: Job? = null
+    private var limitJob: Job? = null
     private var disconnectedAt: Long? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -80,6 +82,8 @@ class TetherService : Service() {
      * so a change only counts once it has lasted.
      */
     private fun onUsbChanged(usb: UsbStatus) {
+        // The limit may have passed unnoticed while the phone was asleep.
+        checkLimit()
         val changedAt = if (usb.connected) {
             disconnectedAt = null
             now()
@@ -110,18 +114,29 @@ class TetherService : Service() {
     private fun start(delayMs: Long) {
         scope.launch {
             delay(delayMs)
-            commands.withLock {
+            val result = commands.withLock {
                 if (machine.state !is TetherState.Starting) return@launch
-                val result = app.access.setTethering(true)
-                machine.onStartResult(result?.success == true, retry = result != null)
-                if (machine.state == TetherState.Off) {
-                    reportFailure(
-                        if (result == null) getString(R.string.error_no_access)
-                        else getString(R.string.error_start, result.code),
-                    )
-                }
+                app.access.setTethering(true)
+            }
+            if (result?.answered == false) awaitTethering()
+            machine.onStartResult(result?.success == true, retry = result != null)
+            if (machine.state == TetherState.Off && result?.success != true) {
+                reportFailure(
+                    if (result == null) getString(R.string.error_no_access)
+                    else getString(R.string.error_start, result.code),
+                )
             }
             onStateChanged()
+        }
+    }
+
+    /**
+     * On some phones switching the USB function restarts adbd, which takes a Shizuku started
+     * over adb down with it before it can answer. The USB port then tells whether it worked.
+     */
+    private suspend fun awaitTethering() {
+        withTimeoutOrNull(ANSWER_LOST_WAIT_MS) {
+            while (machine.state is TetherState.Starting) delay(POLL_MS)
         }
     }
 
@@ -132,7 +147,7 @@ class TetherService : Service() {
                 val result = app.access.setTethering(false)
                 if (result?.success != true) {
                     reportFailure(
-                        getString(if (result == null) R.string.error_no_access else R.string.error_stop),
+                        getString(if (result == null) R.string.error_stop_no_access else R.string.error_stop),
                     )
                 }
             }
@@ -146,6 +161,7 @@ class TetherService : Service() {
     }
 
     private fun checkLimit() {
+        if (machine.state == TetherState.Off) return
         machine.onTick(now(), app.settings.value.waitLimitMs)
         onStateChanged()
     }
@@ -155,11 +171,18 @@ class TetherService : Service() {
         _state.value = state
         app.settings.armed = state != TetherState.Off
         alarms.cancel(alarm)
+        limitJob?.cancel()
         val limit = app.settings.value.waitLimitMs
         if (state is TetherState.Waiting && limit != null) {
-            // Listener alarms need no exact alarm permission and still fire while the phone sleeps.
-            alarms.setExact(
-                AlarmManager.ELAPSED_REALTIME_WAKEUP, state.since + limit, "cable limit", alarm,
+            // The coroutine is exact but stands still while the phone sleeps; the alarm is only
+            // approximate, because exact ones need a permission, but it fires in sleep too.
+            val deadline = state.since + limit
+            limitJob = scope.launch {
+                delay(deadline - now())
+                checkLimit()
+            }
+            alarms.set(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, "cable limit", alarm,
                 Handler(Looper.getMainLooper()),
             )
         }
@@ -185,6 +208,8 @@ class TetherService : Service() {
         private const val CONNECT_SETTLE_MS = 1_500L
         private const val DISCONNECT_SETTLE_MS = 4_000L
         private const val RETRY_DELAY_MS = 3_000L
+        private const val ANSWER_LOST_WAIT_MS = 10_000L
+        private const val POLL_MS = 250L
 
         private val _state = MutableStateFlow<TetherState>(TetherState.Off)
         val state: StateFlow<TetherState> = _state.asStateFlow()

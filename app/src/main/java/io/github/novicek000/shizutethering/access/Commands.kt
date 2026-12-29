@@ -41,6 +41,9 @@ internal fun runProcess(argv: List<String>, stdin: InputStream?, timeoutMs: Long
 data class TetherResult(val code: Int, val detail: String) {
     val success get() = code == 0
 
+    /** False when the command was cut off, so nobody knows how it went. */
+    val answered get() = code != NO_RESULT
+
     companion object {
         const val NO_RESULT = -3
 

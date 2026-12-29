@@ -118,8 +118,10 @@ def service_state():
     return ""
 
 
-def usb(connected):
-    extras = "--ez connected true --ez configured true --ez mtp true" if connected \
+def usb(connected, tethering=False):
+    """Plays the cable: emulators have none, so the system never reports one itself."""
+    function = "rndis" if tethering else "mtp"
+    extras = f"--ez connected true --ez configured true --ez {function} true" if connected \
         else "--ez connected false --ez configured false"
     shell(f"am broadcast -a android.hardware.usb.action.USB_STATE {extras}")
 
@@ -128,13 +130,16 @@ def click_tile():
     shell(f"cmd statusbar click-tile {TILE}")
 
 
-def start_shizuku(apk):
+def shizuku_runs():
+    return bool(shell("pidof shizuku_server", check=False).strip())
+
+
+def start_shizuku():
     step("Start Shizuku")
-    adb("install", "-r", apk)
     folder = shell(f"pm path {SHIZUKU}").split("package:")[1].strip().rsplit("/", 1)[0]
     # Started as shell, the way it runs on a phone without root.
     print(shell(f"su 2000 {folder}/lib/x86_64/libshizuku.so"))
-    wait_for("Shizuku server runs", lambda: shell("pidof shizuku_server", check=False).strip())
+    wait_for("Shizuku server runs", shizuku_runs)
 
 
 def allow_shizuku():
@@ -186,7 +191,8 @@ def test_tile(app, shizuku):
         expect(privileged(user, "stop") == 0, f"stop as {user} works")
 
     settle()
-    start_shizuku(shizuku)
+    adb("install", "-r", shizuku)
+    start_shizuku()
 
     step("The first tap asks for access")
     shell(f"cmd statusbar add-tile {TILE}")
@@ -202,6 +208,11 @@ def test_tile(app, shizuku):
     screenshot("tile-waiting")
     shell("cmd statusbar collapse")
 
+    step("Survives being killed")
+    shell(f"kill -9 $(pidof {PKG})")
+    wait_for("it was killed", lambda: service_state() is None, 10)
+    wait_for("it waits again", lambda: service_state() == "Waiting for cable", 60)
+
     step("A second tap turns it off")
     click_tile()
     wait_for("service ended", lambda: service_state() is None)
@@ -213,12 +224,28 @@ def test_tile(app, shizuku):
     usb(connected=True)
     wait_for("the system was asked to tether", lambda: "startTethering caller:com.android.shell"
              in adb("logcat", "-d", "-s", "TetheringManager"), 60)
-    # Real phones stay on; an emulator without USB hardware must fail cleanly instead.
-    wait_for("on, or a clean failure", lambda: service_state() in ("On", None), 90)
-    print(f"   state: {service_state()}")
-    if service_state() == "On":
-        click_tile()
-        wait_for("service ended", lambda: service_state() is None)
+    usb(connected=True, tethering=True)
+    wait_for("tethering is on", lambda: service_state() == "On", 60)
+
+    step("Unplugging waits for the cable again, plugging back in resumes")
+    settle()
+    if not shizuku_runs():
+        print("   Shizuku went down together with adbd")
+        start_shizuku()
+    usb(connected=False)
+    wait_for("waiting", lambda: service_state() == "Waiting for cable")
+    usb(connected=True, tethering=True)
+    wait_for("on again", lambda: service_state() == "On")
+
+    step("A tap turns tethering off")
+    adb("logcat", "-c")
+    click_tile()
+    wait_for("the system was asked to stop", lambda: "stopTethering caller:com.android.shell"
+             in adb("logcat", "-d", "-s", "TetheringManager"), 60)
+    wait_for("service ended", lambda: service_state() is None)
+    settle()
+    if not shizuku_runs():
+        start_shizuku()
 
     step("Settings")
     shell(f"am start -W -n {PKG}/.ui.SettingsActivity")
@@ -241,7 +268,8 @@ def test_update(old, shizuku, expected):
     adb("install", "-r", old)
     if int(shell("getprop ro.build.version.sdk")) >= 33:
         shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
-    start_shizuku(shizuku)
+    adb("install", "-r", shizuku)
+    start_shizuku()
     step("Allow Shizuku")
     shell(f"am start -W -n {PKG}/.ui.SettingsActivity")
     tap("^Allow access$")

@@ -16,6 +16,7 @@
     <string name="tether_failed_title">USB tethering failed</string>
     <string name="error_no_access">No access to root or Shizuku. Open the settings and allow it.</string>
     <string name="error_start">The system refused to turn on tethering (code %1$d).</string>
+    <string name="error_stop_no_access">Could not turn off tethering, because Shizuku is not running. Unplug the cable or start Shizuku again.</string>
     <string name="error_stop">Could not turn off tethering.</string>
 
     <string name="hero_root">Root works</string>
