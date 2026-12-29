@@ -128,7 +128,12 @@ def usb(connected, tethering=False):
 
 
 def click_tile():
+    """Taps with the panel open, as a person would; SystemUI may drop taps otherwise."""
+    shell("cmd statusbar expand-settings")
+    time.sleep(3)
     shell(f"cmd statusbar click-tile {TILE}")
+    time.sleep(3)
+    shell("cmd statusbar collapse")
 
 
 def shizuku_runs():
@@ -199,8 +204,6 @@ def test_tile(app, shizuku):
     shell(f"cmd statusbar add-tile {TILE}")
     time.sleep(5)
     usb(connected=False)
-    shell("cmd statusbar expand-settings")
-    time.sleep(2)
     click_tile()
     allow_shizuku()
     wait_for("tile waits for the cable", lambda: service_state() == "Waiting for cable", 60)
@@ -215,6 +218,8 @@ def test_tile(app, shizuku):
     wait_for("Android starts it again",
              lambda: shell(f"pidof {PKG}", check=False).strip() not in ("", old), 60)
     wait_for("it still waits", lambda: service_state() == "Waiting for cable")
+    # SystemUI reconnects to the tile later and drops taps until then.
+    time.sleep(20)
 
     step("A second tap turns it off")
     click_tile()
