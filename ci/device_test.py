@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""End-to-end test on a rootable emulator, with a real Shizuku server.
+
+usage: device_test.py tile <app.apk> <shizuku.apk>
+       device_test.py update <old.apk> <shizuku.apk> <expected version>
+"""
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "io.github.novicek000.shizutethering"
+TILE = f"{PKG}/.tether.TetherTile"
+MAIN = f"{PKG}.access.PrivilegedMain"
+SHIZUKU = "moe.shizuku.privileged.api"
+OUT = pathlib.Path("device-test")
+# Errors that mean "this emulator has no USB port to tether over", not that the app is wrong.
+NO_HARDWARE = {2, 3, 4, 5}
+
+
+def adb(*args, check=True, stdin=None):
+    done = subprocess.run(["adb", *args], stdin=stdin, capture_output=True, text=True, timeout=180)
+    if check and done.returncode:
+        raise AssertionError(f"adb {' '.join(args)}\n{done.stdout}{done.stderr}")
+    return done.stdout + done.stderr
+
+
+def shell(command, check=True):
+    return adb("shell", command, check=check)
+
+
+def step(text):
+    print(f"== {text}", flush=True)
+
+
+def expect(condition, text):
+    if not condition:
+        raise AssertionError(text)
+    print(f"   ok: {text}", flush=True)
+
+
+def wait_for(what, probe, seconds=30):
+    end = time.time() + seconds
+    while True:
+        value = probe()
+        if value:
+            print(f"   ok: {what}", flush=True)
+            return value
+        if time.time() > end:
+            raise AssertionError(f"timed out: {what}")
+        time.sleep(1)
+
+
+def screenshot(name):
+    OUT.mkdir(exist_ok=True)
+    with open(OUT / f"{name}.png", "wb") as file:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=file, timeout=60)
+
+
+def nodes():
+    shell("uiautomator dump /sdcard/ui.xml", check=False)
+    text = shell("cat /sdcard/ui.xml", check=False)
+    try:
+        return list(ET.fromstring(text[text.index("<?xml"):]).iter("node"))
+    except (ValueError, ET.ParseError):
+        return []
+
+
+def find(pattern):
+    for node in nodes():
+        if any(re.search(pattern, node.get(key) or "") for key in ("text", "content-desc")):
+            return node
+    return None
+
+
+def tap(pattern, seconds=30, scroll=False):
+    def probe():
+        node = find(pattern)
+        if node is None and scroll:
+            shell("input swipe 300 900 300 300 300")
+        return node
+
+    node = wait_for(f"'{pattern}' is on screen", probe, seconds)
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+    shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+
+
+def service_state():
+    """Text of the ongoing notification, or None when the service is not running."""
+    services = shell(f"dumpsys activity services {PKG}/.tether.TetherService")
+    if "isForeground=true" not in services:
+        return None
+    dump = shell("dumpsys notification --noredact")
+    for record in dump.split("NotificationRecord(")[1:]:
+        if f"pkg={PKG}" in record and "id=1 " in record:
+            match = re.search(r"android\.text=\w+ \((.*?)\)", record)
+            return match.group(1) if match else ""
+    return ""
+
+
+def usb(connected):
+    extras = "--ez connected true --ez configured true --ez mtp true" if connected \
+        else "--ez connected false --ez configured false"
+    shell(f"am broadcast -a android.hardware.usb.action.USB_STATE {extras}")
+
+
+def click_tile():
+    shell(f"cmd statusbar click-tile {TILE}")
+
+
+def start_shizuku(apk):
+    step("Start Shizuku")
+    adb("install", "-r", apk)
+    folder = shell(f"pm path {SHIZUKU}").split("package:")[1].strip().rsplit("/", 1)[0]
+    # Started as shell, the way it runs on a phone without root.
+    print(shell(f"su 2000 {folder}/lib/x86_64/libshizuku.so"))
+    wait_for("Shizuku server runs", lambda: shell("pidof shizuku_server", check=False).strip())
+
+
+def allow_shizuku():
+    tap(r"(?i)allow all the time|^allow$|zezw", 60)
+
+
+def prepare():
+    adb("wait-for-device")
+    adb("root")
+    time.sleep(3)
+    adb("wait-for-device")
+    wait_for("booted", lambda: shell("getprop sys.boot_completed").strip() == "1", 120)
+    shell("settings put global window_animation_scale 0")
+    shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+
+
+def privileged(user, action):
+    path = shell(f"pm path {PKG}").split("package:")[1].strip()
+    output = shell(
+        f"su {user} sh -c \"CLASSPATH={path} /system/bin/app_process /system/bin {MAIN} {action}\"",
+        check=False)
+    print(output)
+    codes = re.findall(r"RESULT (-?\d+)", output)
+    expect(codes, f"{action} as {user} answers")
+    return int(codes[-1])
+
+
+def test_tile(app, shizuku):
+    prepare()
+    step("Install")
+    adb("install", "-r", app)
+    if int(shell("getprop ro.build.version.sdk")) >= 33:
+        shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    launchers = shell("cmd package query-activities --brief -a android.intent.action.MAIN "
+                      "-c android.intent.category.LAUNCHER")
+    expect(PKG not in launchers, "no icon in the launcher")
+    settings = shell("cmd package query-activities --brief "
+                     "-a android.service.quicksettings.action.QS_TILE_PREFERENCES")
+    expect(f"{PKG}/.ui.SettingsActivity" in settings, "long press on the tile opens the settings")
+
+    step("Privileged calls reach the tethering service")
+    for user in (2000, 0):
+        code = privileged(user, "start")
+        expect(code == 0 or code in NO_HARDWARE, f"start as {user} is permitted (code {code})")
+        expect(privileged(user, "stop") == 0, f"stop as {user} works")
+
+    start_shizuku(shizuku)
+
+    step("The first tap asks for access")
+    shell(f"cmd statusbar add-tile {TILE}")
+    time.sleep(5)
+    usb(connected=False)
+    shell("cmd statusbar expand-settings")
+    time.sleep(2)
+    click_tile()
+    allow_shizuku()
+    wait_for("tile waits for the cable", lambda: service_state() == "Waiting for cable", 60)
+    shell("cmd statusbar expand-settings")
+    time.sleep(2)
+    screenshot("tile-waiting")
+    shell("cmd statusbar collapse")
+
+    step("A second tap turns it off")
+    click_tile()
+    wait_for("service ended", lambda: service_state() is None)
+
+    step("Plugging in starts tethering through Shizuku")
+    click_tile()
+    wait_for("waiting again", lambda: service_state() == "Waiting for cable")
+    adb("logcat", "-c")
+    usb(connected=True)
+    wait_for("the system was asked to tether", lambda: "startTethering caller:com.android.shell"
+             in adb("logcat", "-d", "-s", "TetheringManager"), 60)
+    # Real phones stay on; an emulator without USB hardware must fail cleanly instead.
+    wait_for("on, or a clean failure", lambda: service_state() in ("On", None), 90)
+    print(f"   state: {service_state()}")
+    if service_state() == "On":
+        click_tile()
+        wait_for("service ended", lambda: service_state() is None)
+
+    step("Settings")
+    shell(f"am start -W -n {PKG}/.ui.SettingsActivity")
+    wait_for("shows that Shizuku works", lambda: find("Shizuku works"))
+    screenshot("settings")
+    tap("Check now", scroll=True)
+    wait_for("the update check ends", lambda: find(
+        "latest version|No published version|refused the request|could not be installed"), 90)
+    screenshot("settings-checked")
+
+    step("Silent install command")
+    size = pathlib.Path(app).stat().st_size
+    adb("push", app, "/data/local/tmp/new.apk")
+    output = shell(f"su 2000 sh -c 'cat /data/local/tmp/new.apk | pm install -r --user 0 -S {size}'")
+    expect("Success" in output, "an APK from a pipe installs")
+
+
+def test_update(old, shizuku, expected):
+    prepare()
+    adb("install", "-r", old)
+    if int(shell("getprop ro.build.version.sdk")) >= 33:
+        shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    start_shizuku(shizuku)
+    step("Allow Shizuku")
+    shell(f"am start -W -n {PKG}/.ui.SettingsActivity")
+    tap("^Allow access$")
+    allow_shizuku()
+    wait_for("shows that Shizuku works", lambda: find("Shizuku works"))
+    step("Update")
+    tap("Check now", scroll=True)
+    wait_for(f"version {expected} is installed", lambda: f"versionName={expected}\n"
+             in shell(f"dumpsys package {PKG}"), 180)
+    wait_for("the update is announced", lambda: f"Installed version {expected}"
+             in shell("dumpsys notification --noredact"), 60)
+
+
+def main():
+    command, *args = sys.argv[1:]
+    try:
+        {"tile": test_tile, "update": test_update}[command](*args)
+        print("PASSED")
+    except Exception:
+        screenshot("failure")
+        raise
+    finally:
+        OUT.mkdir(exist_ok=True)
+        log = adb("logcat", "-d", check=False)
+        (OUT / "logcat.txt").write_text(log)
+        crashes = [line for line in log.splitlines() if "FATAL EXCEPTION" in line or f"Process: {PKG}" in line]
+        if any(PKG in line for line in crashes):
+            sys.exit("The app crashed, see logcat.txt")
+
+
+if __name__ == "__main__":
+    main()
