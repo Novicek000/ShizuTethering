@@ -3,55 +3,24 @@ package io.github.novicek000.shizutethering.tether
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
-import android.graphics.drawable.Icon
 import android.os.Build
-import android.os.SystemClock
-import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import io.github.novicek000.shizutethering.R
 import io.github.novicek000.shizutethering.app
 import io.github.novicek000.shizutethering.ui.SettingsActivity
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
+/** What Android binds to; [TileDisplay] outlives it and keeps the tile up to date. */
 class TetherTile : TileService() {
-    private var listening: Job? = null
-    private var monitor: UsbMonitor? = null
-
     override fun onStartListening() {
-        monitor = UsbMonitor(this) { refresh() }.also { it.start() }
-        listening = app.scope.launch {
-            combine(TetherService.state, app.settings.flow) { state, _ -> state }
-                .collectLatest { showWhileListening(it) }
-        }
+        qsTile?.let(app.tile::show)
     }
 
-    /** Counts down every second, but only while the panel is open. */
-    private suspend fun showWhileListening(state: TetherState) {
-        refresh()
-        val limit = app.settings.value.waitLimitMs
-        if (state !is TetherState.Waiting || limit == null) return
-        while (true) {
-            val left = state.timeLeft(SystemClock.elapsedRealtime(), limit)
-            if (left == 0L) return
-            // Up to the moment the rounded value changes.
-            delay((left - 1) % 1_000 + 1)
-            refresh()
-        }
-    }
-
-    override fun onStopListening() {
-        listening?.cancel()
-        monitor?.stop()
-        monitor = null
-    }
+    // Not called when Android only unbinds this service to make room for another app's tile.
+    override fun onStopListening() = app.tile.hide()
 
     override fun onClick() {
         // Works on tethering switched on elsewhere too, such as in the system settings.
-        if (shownState() != TetherState.Off) {
+        if (app.tile.shownState() != TetherState.Off) {
             TetherService.setEnabled(this, false)
             return
         }
@@ -59,31 +28,6 @@ class TetherTile : TileService() {
             val ready = app.access.resolve().active != null
             if (!ready || !TetherService.setEnabled(this@TetherTile, true)) openSettings()
         }
-    }
-
-    private fun shownState(): TetherState {
-        val state = TetherService.state.value
-        return if (state == TetherState.Off && UsbMonitor.current(this).tethering) {
-            TetherState.On(confirmed = true)
-        } else {
-            state
-        }
-    }
-
-    private fun refresh() {
-        val tile = qsTile ?: return
-        val state = shownState()
-        tile.state = if (state == TetherState.Off) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
-        tile.icon = Icon.createWithResource(this, R.drawable.ic_plug)
-        tile.label = getString(R.string.tile_label)
-        tile.subtitle = subtitle(state)
-        tile.updateTile()
-    }
-
-    private fun subtitle(state: TetherState): String {
-        if (state !is TetherState.Waiting) return getString(state.label)
-        val limit = app.settings.value.waitLimitMs ?: return getString(R.string.tile_no_limit)
-        return formatTimeLeft(state.timeLeft(SystemClock.elapsedRealtime(), limit))
     }
 
     /** Asks for access there, then switches tethering on. */
