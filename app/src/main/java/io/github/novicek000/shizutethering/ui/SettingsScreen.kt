@@ -118,10 +118,10 @@ fun SettingsScreen(
 ) {
     val scroll = rememberScrollState()
     // The outcome of a check appears below the button, which may be under the edge of the screen.
-    var checkSeen by remember { mutableStateOf(false) }
-    if (update.busy) checkSeen = true
+    // Scheduled checks also change the status; those must not move the screen.
+    var checkRequested by remember { mutableStateOf(false) }
     LaunchedEffect(update) {
-        if (checkSeen) scroll.animateScrollTo(scroll.maxValue)
+        if (checkRequested) scroll.animateScrollTo(scroll.maxValue)
     }
     Box(
         Modifier
@@ -140,7 +140,10 @@ fun SettingsScreen(
             CableCard(settings, actions)
             UpdateCard(settings, actions)
             TokenCard(settings.hasToken, actions::setToken)
-            CheckButton(update, actions::checkForUpdate)
+            CheckButton(update) {
+                checkRequested = true
+                actions.checkForUpdate()
+            }
             Footer(settings, update, version)
         }
     }
