@@ -12,11 +12,10 @@ import kotlinx.coroutines.launch
 /** What Android binds to; [TileDisplay] outlives it and keeps the tile up to date. */
 class TetherTile : TileService() {
     override fun onStartListening() {
-        qsTile?.let(app.tile::show)
+        qsTile?.let(app.tile::onPanelOpened)
     }
 
-    // Not called when Android only unbinds this service to make room for another app's tile.
-    override fun onStopListening() = app.tile.hide()
+    override fun onStopListening() = app.tile.onPanelClosed()
 
     override fun onClick() {
         // Works on tethering switched on elsewhere too, such as in the system settings.
