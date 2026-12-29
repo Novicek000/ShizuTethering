@@ -154,6 +154,16 @@ def allow_shizuku():
     tap(r"(?i)allow all the time|^allow$|zezw", 60)
 
 
+def check_for_update():
+    """The emulator's own network needs a while to come back after tethering."""
+    for _ in range(6):
+        tap("Check now", scroll=True)
+        time.sleep(10)
+        if find("Could not connect to GitHub") is None:
+            return
+    raise AssertionError("GitHub cannot be reached")
+
+
 def prepare():
     adb("wait-for-device")
     adb("root")
@@ -261,7 +271,7 @@ def test_tile(app, shizuku):
     shell(f"am start -W -n {PKG}/.ui.SettingsActivity")
     wait_for("shows that Shizuku works", lambda: find("Shizuku works"))
     screenshot("settings")
-    tap("Check now", scroll=True)
+    check_for_update()
     wait_for("the update check ends", lambda: find(
         "latest version|No published version|refused the request|could not be installed"), 90)
     screenshot("settings-checked")
@@ -286,7 +296,7 @@ def test_update(old, shizuku, expected):
     allow_shizuku()
     wait_for("shows that Shizuku works", lambda: find("Shizuku works"))
     step("Update")
-    tap("Check now", scroll=True)
+    check_for_update()
     wait_for(f"version {expected} is installed", lambda: f"versionName={expected}\n"
              in shell(f"dumpsys package {PKG}"), 180)
     wait_for("the update is announced", lambda: f"Installed version {expected}"
