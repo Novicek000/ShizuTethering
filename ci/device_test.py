@@ -159,15 +159,37 @@ def scroll_to_end():
     wait_for("the end of the settings is on screen", probe)
 
 
+def network_problem():
+    """What a connection made outside the app runs into, or None when GitHub can be reached."""
+    answer = shell("timeout 15 nc -w 5 -q 1 api.github.com 443 < /dev/null 2>&1", check=False)
+    return answer.strip() if "nc:" in answer else None
+
+
+def wait_for_network():
+    """Tethering and the adbd restart can leave the emulator offline; that is not the app's doing."""
+    for attempt in range(8):
+        problem = network_problem()
+        if problem is None:
+            print("   ok: the emulator reaches GitHub", flush=True)
+            return
+        print(f"   the emulator is offline: {problem}", flush=True)
+        if attempt in (2, 5):
+            print("   reconnecting its network", flush=True)
+            shell("svc wifi disable; svc data disable; sleep 3; svc wifi enable; svc data enable",
+                  check=False)
+        time.sleep(10)
+    raise AssertionError("the emulator has no network")
+
+
 def check_for_update():
-    """The emulator's own network needs a while to come back after tethering."""
+    wait_for_network()
     for _ in range(6):
         scroll_to_end()
         tap("Check now")
         time.sleep(10)
         if find("Could not connect to GitHub") is None:
             return
-    raise AssertionError("GitHub cannot be reached")
+    raise AssertionError("the app cannot reach GitHub although the emulator can")
 
 
 def prepare():
@@ -318,8 +340,11 @@ def diagnose():
             print(f"   [{node.get('package')}] {words}")
     print("-- focus:", shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", check=False))
     print("-- service:", service_state())
+    print("-- network:", network_problem() or "fine")
+    print(shell("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo' | cut -c1-300",
+                check=False))
     print("-- log:")
-    interesting = re.compile(rf"{PKG}|TetheringManager|hizuku|AndroidRuntime|QSTile|PrivilegedMain")
+    interesting = re.compile(rf"{PKG}|TetheringManager|hizuku|AndroidRuntime|QSTile|PrivilegedMain|ShizuTethering")
     boring = re.compile("uiautomator|VM exiting|boot image|lock profiling|RuntimeInit|Shutting down VM"
                         "|NetworkFactory|installd|dex2oat|ConnectivityService")
     lines = [line for line in adb("logcat", "-d", check=False).splitlines()
