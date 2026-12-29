@@ -60,8 +60,8 @@ internal object Commands {
     fun tether(apkPath: String, enable: Boolean) =
         privileged(apkPath, if (enable) "start" else "stop")
 
-    fun blockChannel(apkPath: String, packageName: String, uid: Int, channelId: String) =
-        privileged(apkPath, "block-channel $packageName $uid $channelId")
+    fun blockChannel(apkPath: String, packageName: String, uid: Int, id: String, name: String) =
+        privileged(apkPath, "block-channel $packageName $uid $id ${quote(name)}")
 
     private fun privileged(apkPath: String, arguments: String) =
         "CLASSPATH=${quote(apkPath)} /system/bin/app_process /system/bin " +

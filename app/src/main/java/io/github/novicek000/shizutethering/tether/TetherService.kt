@@ -206,15 +206,19 @@ class TetherService : Service() {
 
     /**
      * The tile already shows the state, but Android demands a notification from a service that
-     * keeps running, and lets only the user or a privileged shell switch its channel off. That
-     * works only after the notification was shown once. Done once, in case the user wants it back.
+     * keeps running, and lets only the user or a privileged shell switch its channel off.
+     * Done once, in case the user wants it back.
      */
     private fun hideNotification() {
         if (Notifications.isTetheringHidden(this)) app.settings.statusHidden = true
         if (app.settings.statusHidden) return
         scope.launch {
             // Before tethering starts, because switching USB may take Shizuku down.
-            commands.withLock { app.access.blockChannel(Notifications.CHANNEL_TETHER) }
+            commands.withLock {
+                app.access.blockChannel(
+                    Notifications.CHANNEL_TETHER, getString(R.string.channel_tethering),
+                )
+            }
             if (Notifications.isTetheringHidden(this@TetherService)) app.settings.statusHidden = true
         }
     }

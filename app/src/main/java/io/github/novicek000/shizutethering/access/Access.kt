@@ -87,9 +87,9 @@ class Access(private val context: Context, private val settings: SettingsStore) 
     }
 
     /** Switches one of this app's own notification channels off. */
-    suspend fun blockChannel(channelId: String) {
+    suspend fun blockChannel(id: String, name: String) {
         val info = context.applicationInfo
-        val command = Commands.blockChannel(info.sourceDir, info.packageName, info.uid, channelId)
+        val command = Commands.blockChannel(info.sourceDir, info.packageName, info.uid, id, name)
         val result = shell()?.exec(command, null, BLOCK_TIMEOUT_MS) ?: return
         if (!result.success) Log.w("ShizuTethering", "Hiding the notification failed: ${result.output}")
     }

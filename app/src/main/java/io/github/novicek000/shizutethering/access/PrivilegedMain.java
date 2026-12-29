@@ -43,7 +43,8 @@ public final class PrivilegedMain {
                     result = stop(tetheringManager());
                     break;
                 case "block-channel":
-                    result = blockChannel(args[1], Integer.parseInt(args[2]), args[3]);
+                    result = blockChannel(
+                            args[1], Integer.parseInt(args[2]), args[3], args[4]);
                     break;
                 default:
                     throw new IllegalArgumentException("Unknown command " + args[0]);
@@ -68,20 +69,26 @@ public final class PrivilegedMain {
         return binder;
     }
 
-    /** Does what switching the channel off in the system settings does. */
-    private static int blockChannel(String packageName, int uid, String channelId)
+    /**
+     * Does what switching the channel off in the system settings does. Shell may write channels
+     * but not read them, so this writes the channel anew; everything else in it is default.
+     */
+    private static int blockChannel(String packageName, int uid, String id, String name)
             throws ReflectiveOperationException {
+        NotificationChannel channel =
+                new NotificationChannel(id, name, NotificationManager.IMPORTANCE_NONE);
+        try {
+            // Older Android overrules a channel that was off before its first foreground service.
+            NotificationChannel.class.getMethod("setFgServiceShown", boolean.class)
+                    .invoke(channel, true);
+        } catch (NoSuchMethodException e) {
+            // Newer Android has no such rule.
+        }
         Object manager = Class.forName("android.app.INotificationManager$Stub")
                 .getMethod("asInterface", IBinder.class)
                 .invoke(null, service("notification"));
-        Class<?> type = Class.forName("android.app.INotificationManager");
-        NotificationChannel channel = (NotificationChannel) type
-                .getMethod("getNotificationChannelForPackage",
-                        String.class, int.class, String.class, String.class, boolean.class)
-                .invoke(manager, packageName, uid, channelId, null, false);
-        if (channel == null) throw new IllegalStateException("No channel " + channelId);
-        channel.setImportance(NotificationManager.IMPORTANCE_NONE);
-        type.getMethod("updateNotificationChannelForPackage",
+        Class.forName("android.app.INotificationManager")
+                .getMethod("updateNotificationChannelForPackage",
                         String.class, int.class, NotificationChannel.class)
                 .invoke(manager, packageName, uid, channel);
         return 0;
