@@ -132,6 +132,33 @@ def tile_time():
     return None
 
 
+def crowd_the_panel(tiles):
+    """
+    Android keeps only three tiles of other apps bound and rotates among the rest, so a panel
+    with many of them is the hard case for a tile that counts down.
+    """
+    adb("install", "-r", tiles)
+    names = [f"{PKG}.testtiles/tiles.Tiles\\$T{number}" for number in range(1, 6)]
+    for name in names:
+        shell(f"cmd statusbar add-tile {name}")
+    return names
+
+
+def lag_of_countdown(seconds):
+    """How far the tile fell behind the clock at worst."""
+    first, start, worst, seen, unbound = tile_time(), time.time(), 0, [], False
+    while time.time() - start < seconds:
+        current = tile_time()
+        seen.append(current)
+        worst = max(worst, (time.time() - start) - (first - current))
+        unbound = unbound or "ServiceRecord" not in shell(
+            f"dumpsys activity services {PKG}/.tether.TetherTile")
+        time.sleep(0.2)
+    print("   seen:", *seen)
+    expect(unbound, "Android did unbind the tile meanwhile, so this was the hard case")
+    return worst
+
+
 def usb(connected, tethering=False):
     """Plays the cable: emulators have none, so the system never reports one itself."""
     function = "rndis" if tethering else "mtp"
@@ -237,7 +264,7 @@ def privileged(user, action):
     return int(output.group(1))
 
 
-def test_tile(app, shizuku):
+def test_tile(app, shizuku, tiles):
     prepare()
     step("Install")
     adb("install", "-r", app)
@@ -274,6 +301,18 @@ def test_tile(app, shizuku):
     expect(0 < first <= 600, f"it is within the limit ({first} s)")
     wait_for("it counts down", lambda: (tile_time() or first) < first)
     shell("cmd statusbar collapse")
+
+    step("The time keeps running among many other tiles")
+    others = crowd_the_panel(tiles)
+    time.sleep(5)
+    shell("cmd statusbar expand-settings")
+    time.sleep(5)
+    lag = lag_of_countdown(30)
+    screenshot("tile-crowded")
+    shell("cmd statusbar collapse")
+    for tile in others:
+        shell(f"cmd statusbar remove-tile {tile}")
+    expect(lag < 3, f"the time never stops (at most {lag:.1f} s behind)")
 
     step("Survives being killed")
     old = shell(f"pidof {PKG}").strip()

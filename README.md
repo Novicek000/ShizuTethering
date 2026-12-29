@@ -50,7 +50,7 @@ If GitHub answers with error 403, you have reached its limit for anonymous reque
 You need JDK 21 and the Android SDK.
 
 ```sh
-./gradlew testDebugUnitTest lintRelease assembleRelease
+./gradlew testDebugUnitTest :app:lintRelease :app:assembleRelease
 ```
 
 Without a signing key, the build uses the debug key. Such an APK cannot update an app installed from Releases.

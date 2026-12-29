@@ -18,3 +18,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ShizuTethering"
 include(":app")
+include(":tiles")
+project(":tiles").projectDir = file("ci/tiles")

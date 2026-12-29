@@ -34,11 +34,15 @@ jobs:
         with:
           cache-read-only: false
       - name: Unit tests, lint and build
-        run: ./gradlew testDebugUnitTest lintRelease assembleRelease
+        run: ./gradlew testDebugUnitTest :app:lintRelease :app:assembleRelease :tiles:assembleDebug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apk-for-tests
           path: app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-tiles
+          path: ci/tiles/build/outputs/apk/debug/tiles-debug.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -62,6 +66,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: apk-for-tests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-tiles
       - name: Download Shizuku
         run: gh release download "$SHIZUKU_TAG" -R RikkaApps/Shizuku -p '*.apk' -O shizuku.apk
         env:
@@ -83,7 +90,7 @@ jobs:
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
             -dns-server 8.8.8.8,1.1.1.1
-          script: python3 ci/device_test.py tile app-release.apk shizuku.apk
+          script: python3 ci/device_test.py tile app-release.apk shizuku.apk tiles-debug.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -135,9 +142,9 @@ jobs:
           printf %s "$SIGNING_KEYSTORE_BASE64" | base64 -di > "$SIGNING_KEYSTORE_FILE"
           mkdir dist
           # An "old" build with the same key, to test updating to this release.
-          VERSION_NAME_OVERRIDE=0.0.1 ./gradlew --no-daemon assembleRelease
+          VERSION_NAME_OVERRIDE=0.0.1 ./gradlew --no-daemon :app:assembleRelease
           mv app/build/outputs/apk/release/app-release.apk old.apk
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon :app:assembleRelease
           mv app/build/outputs/apk/release/app-release.apk "dist/ShizuTethering-$VERSION.apk"
         env:
           VERSION: ${{ steps.version.outputs.version }}
