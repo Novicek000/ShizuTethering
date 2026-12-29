@@ -53,6 +53,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,11 +116,18 @@ fun SettingsScreen(
     version: String,
     actions: SettingsActions,
 ) {
+    val scroll = rememberScrollState()
+    // The outcome of a check appears below the button, which may be under the edge of the screen.
+    var checkSeen by remember { mutableStateOf(false) }
+    if (update.busy) checkSeen = true
+    LaunchedEffect(update) {
+        if (checkSeen) scroll.animateScrollTo(scroll.maxValue)
+    }
     Box(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.TopCenter,
     ) {

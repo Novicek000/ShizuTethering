@@ -1,6 +1,9 @@
 package io.github.novicek000.shizutethering
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -118,5 +121,19 @@ class SettingsScreenTest {
         show(update = UpdateStatus.Checking)
         compose.onNodeWithText("Sprawdzanie…").performScrollTo().performClick()
         assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi")
+    fun `the outcome of a check scrolls into view`() {
+        var update by mutableStateOf<UpdateStatus>(UpdateStatus.Idle)
+        compose.setContent {
+            AppTheme(false) { SettingsScreen(checked, ready, update, "1.0.0", actions) }
+        }
+        update = UpdateStatus.Checking
+        compose.waitForIdle()
+        update = UpdateStatus.Finished(UpdateResult.UpToDate)
+        compose.onNodeWithText("Masz najnowszą wersję").assertIsDisplayed()
+        compose.onNodeWithText("Wersja 1.0.0, sprawdzono dzisiaj").assertIsDisplayed()
     }
 }
