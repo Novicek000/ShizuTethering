@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">ShizuTethering</string>
+    <string name="tile_label">USB tethering</string>
+
+    <string name="tile_off">Off</string>
+    <string name="tile_waiting">Waiting for cable</string>
+    <string name="tile_starting">Turning on…</string>
+    <string name="tile_on">On</string>
+    <string name="turn_off">Turn off</string>
+
+    <string name="channel_tethering">Tethering is on</string>
+    <string name="channel_errors">Tethering problems</string>
+    <string name="channel_updates">App updates</string>
+
+    <string name="tether_failed_title">USB tethering failed</string>
+    <string name="error_no_access">No access to root or Shizuku. Open the settings and allow it.</string>
+    <string name="error_start">The system refused to turn on tethering (code %1$d).</string>
+    <string name="error_stop_no_access">Could not turn off tethering, because Shizuku is not running. Unplug the cable or start Shizuku again.</string>
+    <string name="error_stop">Could not turn off tethering.</string>
+
+    <string name="hero_root">Root works</string>
+    <string name="hero_shizuku">Shizuku works</string>
+    <string name="hero_none">No access</string>
+    <string name="hero_shizuku_spare">Shizuku is on standby</string>
+    <string name="hero_ready">Tethering is ready to use</string>
+    <string name="hero_root_missing">Root was not found. In KernelSU or APatch, allow the app in the manager first.</string>
+    <string name="hero_root_ask">Root is available, but not allowed yet</string>
+    <string name="hero_shizuku_missing">Shizuku is not installed</string>
+    <string name="hero_nothing_found">Neither root nor Shizuku was found</string>
+    <string name="hero_shizuku_stopped">Shizuku is not running. Start it in the Shizuku app.</string>
+    <string name="hero_shizuku_ask">Shizuku is running, but not allowed yet</string>
+    <string name="action_allow">Allow access</string>
+    <string name="action_open_shizuku">Open Shizuku</string>
+    <string name="action_get_shizuku">Get Shizuku</string>
+
+    <string name="mode_auto">Auto</string>
+    <string name="mode_root" translatable="false">Root</string>
+    <string name="mode_shizuku" translatable="false">Shizuku</string>
+
+    <string name="wait_title">Waiting for cable</string>
+    <plurals name="wait_unit">
+        <item quantity="one">minute, then\nit turns off</item>
+        <item quantity="other">minutes, then\nit turns off</item>
+    </plurals>
+    <string name="wait_unlimited">stays on\nwithout a cable</string>
+    <string name="wait_min">1 min</string>
+    <string name="wait_max">60 min</string>
+    <string name="no_limit_title">No time limit</string>
+    <string name="no_limit_text">Runs until you turn it off with the tile</string>
+
+    <string name="auto_update_title">Auto-update</string>
+    <string name="auto_update_text">Silent, with a notification afterwards</string>
+    <plurals name="interval_unit">
+        <item quantity="one">day between\nchecks</item>
+        <item quantity="other">days between\nchecks</item>
+    </plurals>
+    <string name="interval_min">daily</string>
+    <string name="interval_max">every 30 days</string>
+
+    <string name="token_title">GitHub token</string>
+    <string name="token_hint">Optional</string>
+    <string name="token_saved">Token saved</string>
+    <string name="token_text">Optional. Raises the request limit and avoids error 403.</string>
+    <string name="token_show">Show token</string>
+    <string name="token_hide">Hide token</string>
+    <string name="token_save">Save</string>
+    <string name="token_remove">Remove</string>
+
+    <string name="check_now">Check now</string>
+    <string name="checking">Checking…</string>
+    <string name="installing">Installing %1$s…</string>
+    <string name="version">Version %1$s</string>
+    <string name="version_checked">Version %1$s, checked %2$s</string>
+    <string name="result_up_to_date">You have the latest version</string>
+    <string name="result_rate_limited">GitHub refused the request (403). Add a token above or try again in an hour.</string>
+    <string name="result_bad_token">GitHub did not accept the token. Check it or remove it.</string>
+    <string name="result_no_release">No published version was found</string>
+    <string name="result_network">Could not connect to GitHub</string>
+
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_needs_access">Start Shizuku or allow root so that it can be installed.</string>
+    <string name="update_failed">Version %1$s could not be installed</string>
+    <string name="updated_title">ShizuTethering updated</string>
+    <string name="updated_text">Installed version %1$s</string>
+</resources>
