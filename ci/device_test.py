@@ -62,7 +62,8 @@ def wait_for(what, probe, seconds=30):
     end = time.time() + seconds
     while True:
         value = probe()
-        if value:
+        # An XML node without children is falsy, so compare instead.
+        if value not in (None, False, ""):
             print(f"   ok: {what}", flush=True)
             return value
         if time.time() > end:
@@ -155,8 +156,10 @@ def privileged(user, action):
     settle()
     path = shell(f"pm path {PKG}").split("package:")[1].strip()
     log = f"/data/local/tmp/{action}-{user}.txt"
-    shell(f"rm -f {log}; CLASSPATH={path} setsid su {user} /system/bin/app_process /system/bin "
-          f"{MAIN} {action} > {log} 2>&1 < /dev/null &")
+    # init kills everything in adbd's cgroup when adbd restarts, so leave that first.
+    leave = "for d in /acct /dev/cg2_bpf /sys/fs/cgroup; do echo $$ > $d/cgroup.procs; done"
+    shell(f"rm -f {log}; setsid sh -c '({leave}) 2>/dev/null; CLASSPATH={path} exec su {user} "
+          f"/system/bin/app_process /system/bin {MAIN} {action}' > {log} 2>&1 < /dev/null &")
     output = wait_for(f"{action} as {user} answers", lambda: re.search(
         r"(?s).*RESULT (-?\d+)", shell(f"cat {log}", check=False)))
     print(output.group(0))
@@ -263,7 +266,10 @@ def diagnose():
     print("-- service:", service_state())
     print("-- log:")
     interesting = re.compile(rf"{PKG}|TetheringManager|hizuku|AndroidRuntime|QSTile|PrivilegedMain")
-    lines = [line for line in adb("logcat", "-d", check=False).splitlines() if interesting.search(line)]
+    boring = re.compile("uiautomator|VM exiting|boot image|lock profiling|RuntimeInit|Shutting down VM"
+                        "|NetworkFactory|installd|dex2oat|ConnectivityService")
+    lines = [line for line in adb("logcat", "-d", check=False).splitlines()
+             if interesting.search(line) and not boring.search(line)]
     print("\n".join(line[:300] for line in lines[-80:]))
     print(shell("tail -n 5 /data/local/tmp/*.txt", check=False))
 
