@@ -28,7 +28,9 @@ DISCONNECTED = re.compile(
 def adb(*args, check=True):
     for _ in range(15):
         done = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=180)
-        if done.returncode == 0 or not DISCONNECTED.search(done.stderr):
+        # A connection lost halfway through fails without a word.
+        silent = check and not done.stderr.strip()
+        if done.returncode == 0 or not (silent or DISCONNECTED.search(done.stderr)):
             break
         time.sleep(2)
         subprocess.run(["adb", "wait-for-device"], timeout=60)
