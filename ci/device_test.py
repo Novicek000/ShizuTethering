@@ -96,14 +96,8 @@ def find(pattern):
     return None
 
 
-def tap(pattern, seconds=30, scroll=False):
-    def probe():
-        node = find(pattern)
-        if node is None and scroll:
-            shell("input swipe 300 900 300 300 300")
-        return node
-
-    node = wait_for(f"'{pattern}' is on screen", probe, seconds)
+def tap(pattern, seconds=30):
+    node = wait_for(f"'{pattern}' is on screen", lambda: find(pattern), seconds)
     left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
 
@@ -154,14 +148,48 @@ def allow_shizuku():
     tap(r"(?i)allow all the time|^allow$|zezw", 60)
 
 
+def scroll_to_end():
+    """The version is the last line, so once it shows, the button above it is fully visible."""
+    def probe():
+        node = find("^Version ")
+        if node is None:
+            shell("input swipe 300 900 300 300 300")
+        return node
+
+    wait_for("the end of the settings is on screen", probe)
+
+
+def network_problem():
+    """What a connection made outside the app runs into, or None when GitHub can be reached."""
+    answer = shell("timeout 15 nc -w 5 -q 1 api.github.com 443 < /dev/null 2>&1", check=False)
+    return answer.strip() if "nc:" in answer else None
+
+
+def wait_for_network():
+    """Tethering and the adbd restart can leave the emulator offline; that is not the app's doing."""
+    for attempt in range(8):
+        problem = network_problem()
+        if problem is None:
+            print("   ok: the emulator reaches GitHub", flush=True)
+            return
+        print(f"   the emulator is offline: {problem}", flush=True)
+        if attempt in (2, 5):
+            print("   reconnecting its network", flush=True)
+            shell("svc wifi disable; svc data disable; sleep 3; svc wifi enable; svc data enable",
+                  check=False)
+        time.sleep(10)
+    raise AssertionError("the emulator has no network")
+
+
 def check_for_update():
-    """The emulator's own network needs a while to come back after tethering."""
+    wait_for_network()
     for _ in range(6):
-        tap("Check now", scroll=True)
+        scroll_to_end()
+        tap("Check now")
         time.sleep(10)
         if find("Could not connect to GitHub") is None:
             return
-    raise AssertionError("GitHub cannot be reached")
+    raise AssertionError("the app cannot reach GitHub although the emulator can")
 
 
 def prepare():
@@ -171,6 +199,9 @@ def prepare():
     adb("wait-for-device")
     wait_for("booted", lambda: shell("getprop sys.boot_completed").strip() == "1", 120)
     shell("settings put global window_animation_scale 0")
+    # A slow emulator's launcher may "not respond" and cover the screen. Problems of this app
+    # are found in the log instead, see main().
+    shell("settings put global hide_error_dialogs 1")
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 
 
@@ -312,8 +343,12 @@ def diagnose():
             print(f"   [{node.get('package')}] {words}")
     print("-- focus:", shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", check=False))
     print("-- service:", service_state())
+    print("-- network:", network_problem() or "fine")
+    print(shell("ping -c 1 -W 2 api.github.com 2>&1 | head -1", check=False))
+    print(shell("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo' | cut -c1-300",
+                check=False))
     print("-- log:")
-    interesting = re.compile(rf"{PKG}|TetheringManager|hizuku|AndroidRuntime|QSTile|PrivilegedMain")
+    interesting = re.compile(rf"{PKG}|TetheringManager|hizuku|AndroidRuntime|QSTile|PrivilegedMain|ShizuTethering")
     boring = re.compile("uiautomator|VM exiting|boot image|lock profiling|RuntimeInit|Shutting down VM"
                         "|NetworkFactory|installd|dex2oat|ConnectivityService")
     lines = [line for line in adb("logcat", "-d", check=False).splitlines()
@@ -341,6 +376,8 @@ def main():
         crashes = [line for line in log.splitlines() if "FATAL EXCEPTION" in line or f"Process: {PKG}" in line]
         if any(PKG in line for line in crashes):
             sys.exit("The app crashed, see logcat.txt")
+        if f"ANR in {PKG}" in log:
+            sys.exit("The app stopped responding, see logcat.txt")
 
 
 if __name__ == "__main__":

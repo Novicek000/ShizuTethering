@@ -130,10 +130,24 @@ class SettingsScreenTest {
         compose.setContent {
             AppTheme(false) { SettingsScreen(checked, ready, update, "1.0.0", actions) }
         }
+        compose.onNodeWithText("Sprawdź teraz").performScrollTo().performClick()
         update = UpdateStatus.Checking
         compose.waitForIdle()
         update = UpdateStatus.Finished(UpdateResult.UpToDate)
         compose.onNodeWithText("Masz najnowszą wersję").assertIsDisplayed()
         compose.onNodeWithText("Wersja 1.0.0, sprawdzono dzisiaj").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi")
+    fun `a scheduled check does not scroll the screen`() {
+        var update by mutableStateOf<UpdateStatus>(UpdateStatus.Idle)
+        compose.setContent {
+            AppTheme(false) { SettingsScreen(checked, ready, update, "1.0.0", actions) }
+        }
+        update = UpdateStatus.Checking
+        compose.waitForIdle()
+        update = UpdateStatus.Finished(UpdateResult.NetworkError)
+        compose.onNodeWithText("Root działa").assertIsDisplayed()
     }
 }

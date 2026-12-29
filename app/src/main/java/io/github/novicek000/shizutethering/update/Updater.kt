@@ -2,6 +2,7 @@ package io.github.novicek000.shizutethering.update
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import io.github.novicek000.shizutethering.BuildConfig
 import io.github.novicek000.shizutethering.SettingsStore
 import io.github.novicek000.shizutethering.access.Access
@@ -59,7 +60,8 @@ class Updater(
             _status.value = UpdateStatus.Checking
             result = try {
                 withContext(Dispatchers.IO) { run() }
-            } catch (_: IOException) {
+            } catch (error: IOException) {
+                Log.w("ShizuTethering", "Update check failed", error)
                 UpdateResult.NetworkError
             } catch (_: JSONException) {
                 UpdateResult.NoRelease
