@@ -96,14 +96,8 @@ def find(pattern):
     return None
 
 
-def tap(pattern, seconds=30, scroll=False):
-    def probe():
-        node = find(pattern)
-        if node is None and scroll:
-            shell("input swipe 300 900 300 300 300")
-        return node
-
-    node = wait_for(f"'{pattern}' is on screen", probe, seconds)
+def tap(pattern, seconds=30):
+    node = wait_for(f"'{pattern}' is on screen", lambda: find(pattern), seconds)
     left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
 
@@ -154,10 +148,22 @@ def allow_shizuku():
     tap(r"(?i)allow all the time|^allow$|zezw", 60)
 
 
+def scroll_to_end():
+    """The version is the last line, so once it shows, the button above it is fully visible."""
+    def probe():
+        node = find("^Version ")
+        if node is None:
+            shell("input swipe 300 900 300 300 300")
+        return node
+
+    wait_for("the end of the settings is on screen", probe)
+
+
 def check_for_update():
     """The emulator's own network needs a while to come back after tethering."""
     for _ in range(6):
-        tap("Check now", scroll=True)
+        scroll_to_end()
+        tap("Check now")
         time.sleep(10)
         if find("Could not connect to GitHub") is None:
             return
