@@ -40,6 +40,14 @@ def shell(command, check=True):
     return adb("shell", command, check=check)
 
 
+def settle():
+    """Waits until adb has stayed connected for a few seconds."""
+    good = 0
+    while good < 4:
+        good = good + 1 if "up" in adb("shell", "echo up", check=False) else 0
+        time.sleep(1)
+
+
 def step(text):
     print(f"== {text}", flush=True)
 
@@ -144,6 +152,7 @@ def prepare():
 
 def privileged(user, action):
     """Runs detached, because the command itself may cut the adb connection."""
+    settle()
     path = shell(f"pm path {PKG}").split("package:")[1].strip()
     log = f"/data/local/tmp/{action}-{user}.txt"
     shell(f"rm -f {log}; CLASSPATH={path} setsid su {user} /system/bin/app_process /system/bin "
@@ -173,6 +182,7 @@ def test_tile(app, shizuku):
         expect(code == 0 or code in NO_HARDWARE, f"start as {user} is permitted (code {code})")
         expect(privileged(user, "stop") == 0, f"stop as {user} works")
 
+    settle()
     start_shizuku(shizuku)
 
     step("The first tap asks for access")
@@ -242,6 +252,22 @@ def test_update(old, shizuku, expected):
              in shell("dumpsys notification --noredact"), 60)
 
 
+def diagnose():
+    """CI logs are easier to reach than artifacts, so the essentials go there."""
+    print("-- on screen:")
+    for node in nodes():
+        words = node.get("text") or node.get("content-desc")
+        if words:
+            print(f"   [{node.get('package')}] {words}")
+    print("-- focus:", shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", check=False))
+    print("-- service:", service_state())
+    print("-- log:")
+    interesting = re.compile(rf"{PKG}|TetheringManager|hizuku|AndroidRuntime|QSTile|PrivilegedMain")
+    lines = [line for line in adb("logcat", "-d", check=False).splitlines() if interesting.search(line)]
+    print("\n".join(line[:300] for line in lines[-80:]))
+    print(shell("tail -n 5 /data/local/tmp/*.txt", check=False))
+
+
 def main():
     command, *args = sys.argv[1:]
     try:
@@ -249,6 +275,7 @@ def main():
         print("PASSED")
     except Exception:
         screenshot("failure")
+        diagnose()
         raise
     finally:
         OUT.mkdir(exist_ok=True)
