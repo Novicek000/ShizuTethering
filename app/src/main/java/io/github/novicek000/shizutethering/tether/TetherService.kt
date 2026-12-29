@@ -18,6 +18,8 @@ import androidx.core.content.getSystemService
 import io.github.novicek000.shizutethering.Notifications
 import io.github.novicek000.shizutethering.R
 import io.github.novicek000.shizutethering.app
+import java.io.FileDescriptor
+import java.io.PrintWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -63,6 +65,7 @@ class TetherService : Service() {
         if (intent?.action == ACTION_OFF || (intent == null && !app.settings.armed)) {
             machine.turnOff()
         } else {
+            hideNotification()
             machine.turnOn(UsbMonitor.current(this), now())
         }
         onStateChanged()
@@ -199,6 +202,26 @@ class TetherService : Service() {
         ServiceCompat.startForeground(
             this, Notifications.ID_TETHER, Notifications.tethering(this, text), type,
         )
+    }
+
+    /**
+     * The tile already shows the state, but Android demands a notification from a service that
+     * keeps running, and lets only the user or a privileged shell switch its channel off. That
+     * works only after the notification was shown once. Done once, in case the user wants it back.
+     */
+    private fun hideNotification() {
+        if (Notifications.isTetheringHidden(this)) app.settings.statusHidden = true
+        if (app.settings.statusHidden) return
+        scope.launch {
+            // Before tethering starts, because switching USB may take Shizuku down.
+            commands.withLock { app.access.blockChannel(Notifications.CHANNEL_TETHER) }
+            if (Notifications.isTetheringHidden(this@TetherService)) app.settings.statusHidden = true
+        }
+    }
+
+    /** For `dumpsys activity service`, which the device test reads. */
+    override fun dump(fd: FileDescriptor?, writer: PrintWriter, args: Array<out String>?) {
+        writer.println("state=" + getString(machine.state.label))
     }
 
     private fun now() = SystemClock.elapsedRealtime()

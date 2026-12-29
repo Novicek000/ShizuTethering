@@ -59,6 +59,11 @@ class SettingsStore(private val context: Context) {
         // Written synchronously: installing kills this process.
         set(value) = prefs.edit(commit = true) { putString(PENDING_UPDATE, value) }
 
+    /** Set once the notification of the running service was hidden, so that is done only once. */
+    var statusHidden: Boolean
+        get() = prefs.getBoolean(STATUS_HIDDEN, false)
+        set(value) = prefs.edit { putBoolean(STATUS_HIDDEN, value) }
+
     /** Whether tethering was switched on during the current boot. */
     var armed: Boolean
         get() = prefs.getInt(ARMED_BOOT, NOT_ARMED) == bootCount()
@@ -99,6 +104,7 @@ class SettingsStore(private val context: Context) {
         const val LAST_CHECK = "last_check_at"
         const val ROOT_GRANTED = "root_granted"
         const val PENDING_UPDATE = "pending_update"
+        const val STATUS_HIDDEN = "status_hidden"
         const val ARMED_BOOT = "armed_boot"
         const val NOT_ARMED = -1
     }

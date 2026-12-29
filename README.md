@@ -29,7 +29,9 @@ A Quick Settings tile that turns USB tethering on and off, using root or [Shizuk
 | Tap while on or waiting | Everything turns off right away. |
 | Touch and hold | The settings open. |
 
-The app waits 10 minutes by default. You can choose 1 to 60 minutes or no limit. The time only counts while no cable is connected.
+The app waits 10 minutes by default. You can choose 1 to 60 minutes or no limit. The time only counts while no cable is connected, and the tile shows how much of it is left.
+
+There is no permanent notification. Android requires one for a service that keeps running, so the app switches off that one notification category through root or Shizuku. On the very first use it may flash for a moment. Notifications about updates and problems stay.
 
 ## Updates
 

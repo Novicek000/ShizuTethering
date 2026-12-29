@@ -1,6 +1,8 @@
 package io.github.novicek000.shizutethering.access;
 
 import android.annotation.SuppressLint;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.os.IBinder;
@@ -16,7 +18,7 @@ import java.util.function.Supplier;
 /**
  * Entry point for app_process, run as shell (Shizuku) or root. Those identities hold
  * TETHER_PRIVILEGED, which an ordinary app can never get, so they may use the same system API
- * as the Settings app. The last line printed is always {@code RESULT <code>}; 0 means success.
+ * as the Settings app. The same goes for notification channels. The last line printed is always {@code RESULT <code>}; 0 means success.
  */
 @SuppressLint({"PrivateApi", "BlockedPrivateApi", "DiscouragedPrivateApi"})
 public final class PrivilegedMain {
@@ -33,13 +35,18 @@ public final class PrivilegedMain {
     public static void main(String[] args) {
         int result;
         try {
-            Object manager = tetheringManager();
-            if ("start".equals(args[0])) {
-                result = start(manager);
-            } else if ("stop".equals(args[0])) {
-                result = stop(manager);
-            } else {
-                throw new IllegalArgumentException("Unknown command " + args[0]);
+            switch (args[0]) {
+                case "start":
+                    result = start(tetheringManager());
+                    break;
+                case "stop":
+                    result = stop(tetheringManager());
+                    break;
+                case "block-channel":
+                    result = blockChannel(args[1], Integer.parseInt(args[2]), args[3]);
+                    break;
+                default:
+                    throw new IllegalArgumentException("Unknown command " + args[0]);
             }
         } catch (Throwable e) {
             Throwable cause = e instanceof InvocationTargetException && e.getCause() != null
@@ -53,11 +60,35 @@ public final class PrivilegedMain {
         System.exit(result == 0 ? 0 : 1);
     }
 
-    private static Object tetheringManager() throws ReflectiveOperationException {
+    private static IBinder service(String name) throws ReflectiveOperationException {
         IBinder binder = (IBinder) Class.forName("android.os.ServiceManager")
                 .getMethod("getService", String.class)
-                .invoke(null, "tethering");
-        if (binder == null) throw new IllegalStateException("Tethering service not found");
+                .invoke(null, name);
+        if (binder == null) throw new IllegalStateException("No service " + name);
+        return binder;
+    }
+
+    /** Does what switching the channel off in the system settings does. */
+    private static int blockChannel(String packageName, int uid, String channelId)
+            throws ReflectiveOperationException {
+        Object manager = Class.forName("android.app.INotificationManager$Stub")
+                .getMethod("asInterface", IBinder.class)
+                .invoke(null, service("notification"));
+        Class<?> type = Class.forName("android.app.INotificationManager");
+        NotificationChannel channel = (NotificationChannel) type
+                .getMethod("getNotificationChannelForPackage",
+                        String.class, int.class, String.class, String.class, boolean.class)
+                .invoke(manager, packageName, uid, channelId, null, false);
+        if (channel == null) throw new IllegalStateException("No channel " + channelId);
+        channel.setImportance(NotificationManager.IMPORTANCE_NONE);
+        type.getMethod("updateNotificationChannelForPackage",
+                        String.class, int.class, NotificationChannel.class)
+                .invoke(manager, packageName, uid, channel);
+        return 0;
+    }
+
+    private static Object tetheringManager() throws ReflectiveOperationException {
+        IBinder binder = service("tethering");
         Supplier<IBinder> supplier = () -> binder;
         return Class.forName("android.net.TetheringManager")
                 .getConstructor(Context.class, Supplier.class)

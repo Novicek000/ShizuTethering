@@ -7,13 +7,21 @@ sealed interface TetherState {
     data object Off : TetherState
 
     /** Switched on, but no cable since [since] (elapsed realtime). */
-    data class Waiting(val since: Long) : TetherState
+    data class Waiting(val since: Long) : TetherState {
+        fun timeLeft(now: Long, limitMs: Long) = (since + limitMs - now).coerceAtLeast(0)
+    }
 
     /** Cable present, asking the system to tether. */
     data class Starting(val attempt: Int) : TetherState
 
     /** [confirmed] once the USB port itself reported a tethering function. */
     data class On(val confirmed: Boolean) : TetherState
+}
+
+/** Minutes and seconds, rounded up so that 0:00 means over. */
+fun formatTimeLeft(ms: Long): String {
+    val seconds = (ms + 999) / 1_000
+    return "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
 enum class TetherEffect { START, START_AFTER_DELAY, STOP, REPORT_FAILURE }

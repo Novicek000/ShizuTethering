@@ -5,12 +5,16 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.SystemClock
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import io.github.novicek000.shizutethering.R
 import io.github.novicek000.shizutethering.app
 import io.github.novicek000.shizutethering.ui.SettingsActivity
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class TetherTile : TileService() {
@@ -19,7 +23,24 @@ class TetherTile : TileService() {
 
     override fun onStartListening() {
         monitor = UsbMonitor(this) { refresh() }.also { it.start() }
-        listening = app.scope.launch { TetherService.state.collect { refresh() } }
+        listening = app.scope.launch {
+            combine(TetherService.state, app.settings.flow) { state, _ -> state }
+                .collectLatest { showWhileListening(it) }
+        }
+    }
+
+    /** Counts down every second, but only while the panel is open. */
+    private suspend fun showWhileListening(state: TetherState) {
+        refresh()
+        val limit = app.settings.value.waitLimitMs
+        if (state !is TetherState.Waiting || limit == null) return
+        while (true) {
+            val left = state.timeLeft(SystemClock.elapsedRealtime(), limit)
+            if (left == 0L) return
+            // Up to the moment the rounded value changes.
+            delay((left - 1) % 1_000 + 1)
+            refresh()
+        }
     }
 
     override fun onStopListening() {
@@ -55,8 +76,15 @@ class TetherTile : TileService() {
         tile.state = if (state == TetherState.Off) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
         tile.icon = Icon.createWithResource(this, R.drawable.ic_plug)
         tile.label = getString(R.string.tile_label)
-        tile.subtitle = getString(state.label)
+        tile.subtitle = subtitle(state)
         tile.updateTile()
+    }
+
+    private fun subtitle(state: TetherState): String {
+        if (state !is TetherState.Waiting) return getString(state.label)
+        val limit = app.settings.value.waitLimitMs ?: return getString(R.string.tile_no_limit)
+        val left = state.timeLeft(SystemClock.elapsedRealtime(), limit)
+        return getString(R.string.tile_time_left, formatTimeLeft(left))
     }
 
     /** Asks for access there, then switches tethering on. */

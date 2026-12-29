@@ -20,7 +20,7 @@ object Notifications {
     const val ID_TETHER_ERROR = 2
     const val ID_UPDATE = 3
 
-    private const val CHANNEL_TETHER = "tethering"
+    const val CHANNEL_TETHER = "tethering"
     private const val CHANNEL_ERRORS = "errors"
     private const val CHANNEL_UPDATES = "updates"
 
@@ -37,6 +37,11 @@ object Notifications {
         )
     }
 
+    fun isTetheringHidden(context: Context) = NotificationManagerCompat.from(context)
+        .getNotificationChannelCompat(CHANNEL_TETHER)?.importance ==
+        NotificationManagerCompat.IMPORTANCE_NONE
+
+    /** Android insists on this one while the service runs; [TetherService] hides it. */
     fun tethering(context: Context, text: String): Notification {
         val stop = PendingIntent.getForegroundService(
             context, 0, TetherService.offIntent(context), PendingIntent.FLAG_IMMUTABLE,
